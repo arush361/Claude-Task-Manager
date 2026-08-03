@@ -1072,7 +1072,8 @@ final class StatusController: NSObject, NSMenuDelegate {
 
     func usageSummaryLine() -> String {
         let t = usageStore.today
-        var line = "Today: \(formatUSD(t.costUSD))"
+        let w = usageStore.thisWeek
+        var line = "Today: \(formatUSD(t.costUSD)) | Weekly: \(formatUSD(w.costUSD))"
         // Cost-only per the user's preference, but if there was real activity this cost estimate
         // can't account for (a model newer than ModelPricing's table), say so rather than letting
         // a lone "$0.00" imply nothing happened today.

@@ -39,8 +39,10 @@ final class UsageStore {
     private let parser = UsageParser()
     private(set) var perSession: [String: UsageTotals] = [:]  // sessionId -> lifetime totals
     private(set) var today = UsageTotals()
+    private(set) var thisWeek = UsageTotals()
     private(set) var thisMonth = UsageTotals()
     private var todayKey = UsageStore.dayKey(for: Date())
+    private var weekKey = UsageStore.weekKey(for: Date())
     private var monthKey = UsageStore.monthKey(for: Date())
 
     // Call once per poll tick per live session with a known transcript path; cheap no-op if the
@@ -53,6 +55,7 @@ final class UsageStore {
         for turn in turns {
             session.add(turn)
             today.add(turn)
+            thisWeek.add(turn)
             thisMonth.add(turn)
         }
         perSession[sessionId] = session
@@ -62,6 +65,8 @@ final class UsageStore {
         let now = Date()
         let d = UsageStore.dayKey(for: now)
         if d != todayKey { todayKey = d; today = UsageTotals() }
+        let w = UsageStore.weekKey(for: now)
+        if w != weekKey { weekKey = w; thisWeek = UsageTotals() }
         let m = UsageStore.monthKey(for: now)
         if m != monthKey { monthKey = m; thisMonth = UsageTotals() }
     }
@@ -69,6 +74,10 @@ final class UsageStore {
     private static func dayKey(for date: Date) -> String {
         let c = Calendar.current.dateComponents([.year, .month, .day], from: date)
         return "\(c.year ?? 0)-\(c.month ?? 0)-\(c.day ?? 0)"
+    }
+    private static func weekKey(for date: Date) -> String {
+        let c = Calendar.current.dateComponents([.yearForWeekOfYear, .weekOfYear], from: date)
+        return "\(c.yearForWeekOfYear ?? 0)-W\(c.weekOfYear ?? 0)"
     }
     private static func monthKey(for date: Date) -> String {
         let c = Calendar.current.dateComponents([.year, .month], from: date)
