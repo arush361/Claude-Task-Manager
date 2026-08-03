@@ -1,0 +1,6 @@
+{
+  "name": "claude-tm",
+  "description": "Menu bar status indicator for Claude Code: session status, tile grid icon, jump-to-session, and local usage/cost tracking.",
+  "version": "0.5.0",
+  "license": "MIT"
+}

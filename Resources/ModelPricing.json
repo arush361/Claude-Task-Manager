@@ -1,0 +1,13 @@
+{
+  "asOf": "2025-05",
+  "note": "Approximate reference pricing in USD per million tokens (standard tier, us-anthropic). Prices drift and Anthropic ships new model families faster than this file gets updated by hand, so ModelPricing.rate(forModel:) only matches known prefixes and returns nil for anything else -- callers must show token counts without a dollar estimate rather than guessing. Update from https://www.anthropic.com/pricing when it goes stale.",
+  "families": [
+    { "prefix": "claude-opus-4", "input": 15.0, "output": 75.0, "cacheWrite5m": 18.75, "cacheWrite1h": 30.0, "cacheRead": 1.5 },
+    { "prefix": "claude-3-opus", "input": 15.0, "output": 75.0, "cacheWrite5m": 18.75, "cacheWrite1h": 30.0, "cacheRead": 1.5 },
+    { "prefix": "claude-sonnet-4", "input": 3.0, "output": 15.0, "cacheWrite5m": 3.75, "cacheWrite1h": 6.0, "cacheRead": 0.3 },
+    { "prefix": "claude-3-7-sonnet", "input": 3.0, "output": 15.0, "cacheWrite5m": 3.75, "cacheWrite1h": 6.0, "cacheRead": 0.3 },
+    { "prefix": "claude-3-5-sonnet", "input": 3.0, "output": 15.0, "cacheWrite5m": 3.75, "cacheWrite1h": 6.0, "cacheRead": 0.3 },
+    { "prefix": "claude-3-5-haiku", "input": 0.8, "output": 4.0, "cacheWrite5m": 1.0, "cacheWrite1h": 1.6, "cacheRead": 0.08 },
+    { "prefix": "claude-3-haiku", "input": 0.25, "output": 1.25, "cacheWrite5m": 0.3125, "cacheWrite1h": 0.5, "cacheRead": 0.03 }
+  ]
+}
