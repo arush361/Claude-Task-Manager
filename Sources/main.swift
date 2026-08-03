@@ -272,7 +272,8 @@ final class StatusController: NSObject, NSMenuDelegate {
         var startedAt: Double, ts: Double
         var eff: String = ""   // effective state, recomputed once per tick in evaluate()
         var branch: String = ""      // git branch (or short SHA when detached); "" outside a repo
-        var displayName: String = "" // project, parent-qualified when two live sessions share a name
+        var displayName: String = "" // session's own title if Claude Code has generated one, else
+                                      // project (parent-qualified when two live sessions share a name)
 
         init(json o: [String: Any], id: String) {
             self.id = id
@@ -1247,12 +1248,15 @@ final class StatusController: NSObject, NSMenuDelegate {
         for s in sessions.values where !s.project.isEmpty && !s.cwd.isEmpty { cwdsByProject[s.project, default: []].insert(s.cwd) }
         for id in Array(sessions.keys) {
             guard var s = sessions[id] else { continue }
+            let fallback: String
             if !s.cwd.isEmpty, (cwdsByProject[s.project]?.count ?? 0) > 1 {
                 let parent = (((s.cwd as NSString).deletingLastPathComponent) as NSString).lastPathComponent
-                s.displayName = parent.isEmpty ? s.project : parent + "/" + s.project
+                fallback = parent.isEmpty ? s.project : parent + "/" + s.project
             } else {
-                s.displayName = s.project
+                fallback = s.project
             }
+            let title = s.transcript.isEmpty ? nil : latestSessionTitle(ofFileAt: s.transcript)
+            s.displayName = title ?? fallback
             sessions[id] = s
         }
 
@@ -1406,6 +1410,28 @@ final class StatusController: NSObject, NSMenuDelegate {
         return s.split(separator: "\n").last {
             $0.contains("\"type\":\"user\"") || $0.contains("\"type\":\"assistant\"")
         }.map(String.init)
+    }
+
+    // Most recent session title Claude Code itself maintains as a bookkeeping line -- either a
+    // manual /rename ("custom-title"/customTitle) or its own automatic summary ("ai-title"/aiTitle).
+    // Whichever was written most recently wins, matching how Claude Code's own session picker
+    // resolves it. nil until either kind has been generated yet, so callers keep using the
+    // project-name fallback. Tails the same 8KB as lastTurnLine above -- these bookkeeping lines
+    // recur periodically, so the tail almost always has one once Claude Code starts writing them.
+    func latestSessionTitle(ofFileAt path: String) -> String? {
+        guard let fh = FileHandle(forReadingAtPath: path) else { return nil }
+        defer { try? fh.close() }
+        let size = (try? fh.seekToEnd()) ?? 0
+        let chunk: UInt64 = 8192
+        try? fh.seek(toOffset: size > chunk ? size - chunk : 0)
+        guard let data = try? fh.readToEnd(), let s = String(data: data, encoding: .utf8) else { return nil }
+        guard let line = s.split(separator: "\n").last(where: {
+            $0.contains("\"type\":\"custom-title\"") || $0.contains("\"type\":\"ai-title\"")
+        }) else { return nil }
+        guard let lineData = line.data(using: .utf8),
+              let obj = try? JSONSerialization.jsonObject(with: lineData) as? [String: Any] else { return nil }
+        let title = (obj["customTitle"] as? String) ?? (obj["aiTitle"] as? String)
+        return (title?.isEmpty == false) ? title : nil
     }
 
     // MARK: render
