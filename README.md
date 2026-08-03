@@ -1,32 +1,32 @@
 # Claude-TM
 
-A lightweight macOS menu bar app for Claude Code. No window, no dock icon — it lives quietly in
+A lightweight macOS menu bar app for Claude Code. No window, no dock icon -- it lives quietly in
 your menu bar and shows what every Claude Code session is doing, right now, across every terminal
 and the desktop app.
 
 ## Features
 
-- **Live status at a glance** — thinking, running a tool, awaiting your permission, errored, or
+- **Live status at a glance** -- thinking, running a tool, awaiting your permission, errored, or
   done, with a live elapsed-time clock for the current turn.
-- **Five-state model** — beyond the basics, sessions also surface **error** (a tool call failed,
+- **Five-state model** -- beyond the basics, sessions also surface **error** (a tool call failed,
   stays flagged until you click into that session) and **unread** (a turn finished and you haven't
   looked yet, clears when you open the dropdown).
-- **Multi-session aware** — running several sessions at once (multiple terminals, or a terminal
+- **Multi-session aware** -- running several sessions at once (multiple terminals, or a terminal
   plus the desktop app) surfaces the one that needs you most: a session awaiting permission is
   never buried behind one that's just thinking. The dropdown lists every live session.
-- **Tile Grid icon mode** — an alternative to the single aggregated icon that shows every session
+- **Tile Grid icon mode** -- an alternative to the single aggregated icon that shows every session
   as its own colored chip in the menu bar, with a configurable tile count and label style.
-- **Jump straight to a session** — click a session in the dropdown to bring its exact terminal
+- **Jump straight to a session** -- click a session in the dropdown to bring its exact terminal
   window/tab to the front (Terminal.app and iTerm2), or the desktop app for a Code-tab session.
-- **Local usage & cost tracking** — a running total of today's and this month's token usage and
+- **Local usage & cost tracking** -- a running total of today's and this month's token usage and
   estimated cost, a per-session breakdown, and an optional monthly budget shown as a rough
   percentage. Computed entirely from local session data; nothing is uploaded anywhere.
-- **Customizable look** — three animation styles (a spark, a terminal glyph spinner, or a walking
+- **Customizable look** -- three animation styles (a spark, a terminal glyph spinner, or a walking
   pixel-art crab), adaptive or accent icon coloring, an optional playful "thinking word" rotation,
   and a configurable completion chime.
-- **Zero-babysitting lifecycle** — it launches itself the moment a Claude Code session starts and
+- **Zero-babysitting lifecycle** -- it launches itself the moment a Claude Code session starts and
   quits on its own when none are running. Nothing to manage.
-- **Local-first** — no accounts, no servers, no telemetry, no network calls. State is read from
+- **Local-first** -- no accounts, no servers, no telemetry, no network calls. State is read from
   Claude Code's own hook events and session files on disk.
 
 ## Install
@@ -51,7 +51,7 @@ Code runs.
 ## Permissions
 
 - **None required for the base experience.**
-- **Automation (one-time prompt)** — the first time you click a session running in Terminal.app or
+- **Automation (one-time prompt)** -- the first time you click a session running in Terminal.app or
   iTerm2, macOS asks whether this app can control that terminal, needed to focus the exact
   window/tab. Decline it and jump-to-session still works at the app level.
 
@@ -63,7 +63,7 @@ Code runs.
 
 ## Troubleshooting
 
-See [Troubleshooting](TROUBLESHOOTING.md) — most odd-looking behavior (icon not appearing right
+See [Troubleshooting](TROUBLESHOOTING.md) -- most odd-looking behavior (icon not appearing right
 away, disappearing on its own) is expected, not a bug.
 
 ## Uninstall
@@ -76,4 +76,4 @@ Then drag the app to the Trash.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT -- see [LICENSE](LICENSE).
