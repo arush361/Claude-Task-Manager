@@ -2,6 +2,7 @@ import Foundation
 
 struct TurnUsage {
     let model: String
+    let timestamp: Date
     let inputTokens: Int
     let outputTokens: Int
     let cacheWrite5mTokens: Int
@@ -15,6 +16,13 @@ struct TurnUsage {
 // would be wasteful and would grow linearly worse over a long session.
 final class UsageParser {
     private var offsets: [String: UInt64] = [:]  // transcript path -> bytes already consumed
+
+    // Transcript timestamps are ISO 8601 with fractional seconds, e.g. "2026-08-03T01:04:40.813Z".
+    private static let isoFormatter: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f
+    }()
 
     // Returns any new turns' usage appended since the last call for this path. Safe to call
     // repeatedly and cheap to no-op when the file hasn't grown.
@@ -47,6 +55,10 @@ final class UsageParser {
                   let message = obj["message"] as? [String: Any],
                   let usage = message["usage"] as? [String: Any] else { continue }
             let model = message["model"] as? String ?? ""
+            // Fall back to "now" only for the rare line missing/malformed timestamp -- every
+            // transcript line Claude Code writes carries one, so this keeps the day/month bucketing
+            // correct without silently dropping the turn's tokens from every total.
+            let timestamp = (obj["timestamp"] as? String).flatMap(UsageParser.isoFormatter.date) ?? Date()
             let cacheCreation = usage["cache_creation"] as? [String: Any]
             let cw5 = (cacheCreation?["ephemeral_5m_input_tokens"] as? NSNumber)?.intValue
             let cw1h = (cacheCreation?["ephemeral_1h_input_tokens"] as? NSNumber)?.intValue
@@ -57,6 +69,7 @@ final class UsageParser {
             let (finalCw5, finalCw1h) = (cw5 != nil || cw1h != nil) ? (cw5 ?? 0, cw1h ?? 0) : (combinedCacheWrite, 0)
             turns.append(TurnUsage(
                 model: model,
+                timestamp: timestamp,
                 inputTokens: (usage["input_tokens"] as? NSNumber)?.intValue ?? 0,
                 outputTokens: (usage["output_tokens"] as? NSNumber)?.intValue ?? 0,
                 cacheWrite5mTokens: finalCw5,

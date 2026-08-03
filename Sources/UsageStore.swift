@@ -54,9 +54,13 @@ final class UsageStore {
         var session = perSession[sessionId] ?? UsageTotals()
         for turn in turns {
             session.add(turn)
-            today.add(turn)
-            thisWeek.add(turn)
-            thisMonth.add(turn)
+            // The first-ever poll of a transcript (fresh launch, crash-relaunch, resumed session)
+            // returns its whole history, not just what happened "now" -- only fold a turn into
+            // today/week/month if it actually occurred in that period, so a resumed multi-day
+            // session doesn't dump its past cost into today's total.
+            if UsageStore.dayKey(for: turn.timestamp) == todayKey { today.add(turn) }
+            if UsageStore.weekKey(for: turn.timestamp) == weekKey { thisWeek.add(turn) }
+            if UsageStore.monthKey(for: turn.timestamp) == monthKey { thisMonth.add(turn) }
         }
         perSession[sessionId] = session
     }
