@@ -3,6 +3,16 @@
 All notable changes to Claude-TM are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## [0.5.1] - 2026-11-28
+
+### Added
+- **Animation > Off (static icon)**: shows the plain icon while a session works, with no frame timer. Status text and the elapsed timer still update.
+
+### Changed
+- Much lower idle CPU: the menu bar icon/title are only repainted when they actually change (previously re-set every 0.4s tick, forcing a WindowServer repaint even with nothing happening).
+- Session titles and the "interrupted by user" check are cached per transcript and re-read only when the file's mtime changes, instead of tailing every transcript every tick.
+- "Claude Code" spinner runs at ~12fps (was ~24fps) with the same loop duration.
+
 ## [0.5.0] - 2026-08-02
 
 ### Added

@@ -295,6 +295,14 @@ final class StatusController: NSObject, NSMenuDelegate {
     var fileMTimes: [String: Date] = [:]   // "<id>.json" -> last-parsed mtime (re-parse only on change)
     var gitHeadCache: [String: String] = [:]  // cwd -> resolved HEAD path ("" = confirmed non-git)
     var prevState: [String: String] = [:]  // id -> previous raw state per session
+    // Transcript-tail results keyed by path, re-read only when the file's mtime changes. evaluate()
+    // runs every 0.4s for every session; re-tailing 8KB per transcript per tick was pure waste.
+    var titleCache: [String: (mtime: Date, title: String?)] = [:]
+    var interruptCache: [String: (mtime: Date, interrupted: Bool)] = [:]
+    // What's currently painted in the menu bar. Swapping button.image / attributedTitle forces a
+    // menu bar (WindowServer) repaint even when identical, so skip writes that wouldn't change anything.
+    var paintedImageKey = ""
+    var paintedTitle: String? = nil
     var menuIsOpen = false                  // refresh the dropdown's per-session timers only while open
     var sessionMenuItems: [(item: NSMenuItem, id: String)] = []
     var activeBase = ""        // label without the elapsed clock
@@ -308,7 +316,7 @@ final class StatusController: NSObject, NSMenuDelegate {
     let frames: [NSImage] = StatusController.loadFrames()
     let spriteFPS: Double = 9 // tune: 8 frames per loop -> ~0.9s/cycle
 
-    enum AnimStyle: String { case web, code, crab }
+    enum AnimStyle: String { case web, code, crab, off } // off = static icon while working, no frame timer
     var animStyle: AnimStyle = .web
     var showTimer = false
     var iconSystem = false // false = brand Orange; true = adaptive black/white (template image)
@@ -361,7 +369,7 @@ final class StatusController: NSObject, NSMenuDelegate {
     let codeGlyphs = ["✻", "✽", "✶", "✳", "✢"]
     let codePeaks: [CGFloat] = [1.0, 1.0, 1.0, 1.0, 1.0]
     let codeDip: CGFloat = 0.14 // glyph shrinks to this at each swap
-    let codeSub = 18            // sub-frames per glyph (tween smoothness)
+    let codeSub = 9             // sub-frames per glyph (tween smoothness); 9 => ~12fps, was 18 (~24fps)
     let codeCycle: Double = 3.8 // seconds for the full loop (lower = faster)
     lazy var codeGlyphMasks: [NSImage] = codeGlyphs.map { StatusController.glyphMask($0) }
     let crabFPS: Double = 12.5 // matches the source GIF's 0.08s frame delay
@@ -374,6 +382,7 @@ final class StatusController: NSObject, NSMenuDelegate {
         case .web: return spriteFPS
         case .code: return Double(codeGlyphs.count * codeSub) / codeCycle
         case .crab: return crabFPS
+        case .off: return 1
         }
     }
     var frameCount: Int {
@@ -381,6 +390,7 @@ final class StatusController: NSObject, NSMenuDelegate {
         case .web: return max(1, frames.count)
         case .code: return codeGlyphs.count * codeSub
         case .crab: return max(1, crabFrames.count)
+        case .off: return 1
         }
     }
 
@@ -639,7 +649,7 @@ final class StatusController: NSObject, NSMenuDelegate {
 
         let animParent = NSMenuItem(title: "Animation", action: nil, keyEquivalent: "")
         let animSub = NSMenu()
-        for (style, name) in [(AnimStyle.web, "Claude Spark"), (AnimStyle.code, "Claude Code"), (AnimStyle.crab, "Crab Walking")] {
+        for (style, name) in [(AnimStyle.web, "Claude Spark"), (AnimStyle.code, "Claude Code"), (AnimStyle.crab, "Crab Walking"), (AnimStyle.off, "Off (static icon)")] {
             let it = NSMenuItem(title: name, action: #selector(chooseStyle(_:)), keyEquivalent: "")
             it.target = self
             it.representedObject = style.rawValue
@@ -1030,6 +1040,7 @@ final class StatusController: NSObject, NSMenuDelegate {
         UserDefaults.standard.set(raw, forKey: "animStyle")
         animTimer?.invalidate(); animTimer = nil // recreate at the new style's fps
         frameIdx = 0
+        paintedImageKey = "" // resting icon differs per style (crab), so force a repaint
         evaluate()
     }
 
@@ -1237,6 +1248,7 @@ final class StatusController: NSObject, NSMenuDelegate {
         }
         for id in Array(prevState.keys) where sessions[id] == nil { prevState[id] = nil; sessionWord[id] = nil; turnStart[id] = nil }
         if chime { completionSound?.play() }
+        pruneTranscriptCaches()
 
         // Same-named projects (two clones/worktrees of one repo) get a parent-folder qualifier
         // ("work/myrepo" vs "tmp/myrepo") so their rows stay tellable apart. Runs after the reap so
@@ -1255,7 +1267,7 @@ final class StatusController: NSObject, NSMenuDelegate {
             } else {
                 fallback = s.project
             }
-            let title = s.transcript.isEmpty ? nil : latestSessionTitle(ofFileAt: s.transcript)
+            let title = s.transcript.isEmpty ? nil : cachedSessionTitle(s.transcript)
             s.displayName = title ?? fallback
             sessions[id] = s
         }
@@ -1328,9 +1340,13 @@ final class StatusController: NSObject, NSMenuDelegate {
             }
             return TileData(color: tileColor(for: eff), label: label)
         }
+        let key = "tiles|\(overflow)|" + tiles.map { "\($0.color.description)~\($0.label)" }.joined(separator: "|")
+        guard key != paintedImageKey else { return }
         statusItem.button?.image = TileIconRenderer.render(tiles: tiles, overflowCount: overflow)
         statusItem.button?.imagePosition = .imageOnly
         statusItem.button?.attributedTitle = NSAttributedString(string: "")
+        paintedImageKey = key
+        paintedTitle = "" // title was cleared; keep applyTitle's dedupe in sync
     }
 
     // Per-session effective state with two recovery nets: an absolute age cap, plus the transcript
@@ -1339,8 +1355,7 @@ final class StatusController: NSObject, NSMenuDelegate {
         if s.state == "thinking" || s.state == "tool" || s.state == "permission" {
             let cap: Double = s.state == "permission" ? 7200 : 900
             if now - s.ts > cap { return "idle" }
-            if !s.transcript.isEmpty, let last = lastTurnLine(ofFileAt: s.transcript),
-               last.contains("interrupted by user") { return "idle" }
+            if !s.transcript.isEmpty, transcriptInterrupted(s.transcript) { return "idle" }
             return s.state
         }
         // "unread" (a finished turn the user hasn't looked at) and "error" persist until
@@ -1384,6 +1399,34 @@ final class StatusController: NSObject, NSMenuDelegate {
         } else {
             notNeededSince = now
         }
+    }
+
+    func fileMTime(_ path: String) -> Date? {
+        (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date
+    }
+
+    // mtime-gated wrappers: a stat per tick instead of an 8KB read + line split per tick.
+    func cachedSessionTitle(_ path: String) -> String? {
+        guard let m = fileMTime(path) else { titleCache[path] = nil; return nil }
+        if let hit = titleCache[path], hit.mtime == m { return hit.title }
+        let title = latestSessionTitle(ofFileAt: path)
+        titleCache[path] = (m, title)
+        return title
+    }
+
+    func transcriptInterrupted(_ path: String) -> Bool {
+        guard let m = fileMTime(path) else { interruptCache[path] = nil; return false }
+        if let hit = interruptCache[path], hit.mtime == m { return hit.interrupted }
+        let interrupted = lastTurnLine(ofFileAt: path)?.contains("interrupted by user") ?? false
+        interruptCache[path] = (m, interrupted)
+        return interrupted
+    }
+
+    // Drop cache entries for transcripts no live session points at anymore.
+    func pruneTranscriptCaches() {
+        let live = Set(sessions.values.map(\.transcript))
+        titleCache = titleCache.filter { live.contains($0.key) }
+        interruptCache = interruptCache.filter { live.contains($0.key) }
     }
 
     // Read the last non-empty line of a (possibly large) file by tailing ~8KB.
@@ -1443,7 +1486,7 @@ final class StatusController: NSObject, NSMenuDelegate {
         activeColor = color
         self.startedAt = startedAt
 
-        if animate {
+        if animate && animStyle != .off {
             if animTimer == nil {
                 let t = Timer(timeInterval: 1.0 / fps, repeats: true) { [weak self] _ in self?.animStep() }
                 RunLoop.main.add(t, forMode: .common)
@@ -1452,16 +1495,26 @@ final class StatusController: NSObject, NSMenuDelegate {
         } else {
             animTimer?.invalidate(); animTimer = nil
             frameIdx = 0
-            button.image = dot ? dotIcon(color: color) : restingIcon(color: color)
+            paintStaticIcon(dot: dot, color: color)
         }
         applyTitle()
-        if button.image == nil { button.image = dot ? dotIcon(color: color) : restingIcon(color: color) }
+        if button.image == nil { paintedImageKey = ""; paintStaticIcon(dot: dot, color: color) }
+    }
+
+    // Sets a non-animated icon only if it differs from what's already painted.
+    func paintStaticIcon(dot: Bool, color: NSColor?) {
+        let colorKey = color.map { $0.description } ?? "template"
+        let key = "\(dot ? "dot" : "rest")|\(colorKey)|\(animStyle.rawValue)"
+        guard key != paintedImageKey else { return }
+        statusItem.button?.image = dot ? dotIcon(color: color) : restingIcon(color: color)
+        paintedImageKey = key
     }
 
     func animStep() {
         frameIdx = (frameIdx + 1) % frameCount
         statusItem.button?.image = iconImage(color: activeColor, frame: frameIdx)
-        applyTitle() // refresh the elapsed clock
+        paintedImageKey = "" // a frame is showing; the next static paint must not be skipped
+        applyTitle() // refresh the elapsed clock (no-op unless the text changed)
     }
 
     func applyTitle() {
@@ -1470,6 +1523,8 @@ final class StatusController: NSObject, NSMenuDelegate {
         if showTimer, startedAt > 0 {
             text += "  " + elapsed(max(0, Int(Date().timeIntervalSince1970 - startedAt)))
         }
+        guard text != paintedTitle else { return }
+        paintedTitle = text
         if text.isEmpty {
             button.imagePosition = .imageOnly
             button.attributedTitle = NSAttributedString(string: "")
@@ -1493,6 +1548,7 @@ final class StatusController: NSObject, NSMenuDelegate {
     }
 
     func iconImage(color: NSColor?, frame: Int) -> NSImage {
+        if animStyle == .off { return restingIcon(color: color) }
         if animStyle == .web { return tint(frames, color: color, frame: frame) }
         if animStyle == .crab { return crabIcon(color: color, frame: frame) }
         let i = (frame / codeSub) % codeGlyphs.count
